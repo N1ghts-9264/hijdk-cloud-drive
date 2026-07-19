@@ -21,7 +21,9 @@ public class WebConfig implements WebMvcConfigurer {
                         "/api/share/check",
                         "/api/file/download/**",
                         "/error",
-                        "/", "/index.html",
+
+                        // 放行根路径和index路径，让Controller来处理登录状态跳转
+                        "/", "/index",
 
                         // 访客访问分享页（/share/{shareId}）
                         "/share/**",

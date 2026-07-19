@@ -332,6 +332,13 @@
                             <i class="bi bi-cloud-arrow-down me-1"></i>转存到我的网盘
                         </button>
                     </div>
+                    
+                    <!-- 未登录用户专属：转存按钮（跳转到登录） -->
+                    <div id="loginButtons" style="display:none;">
+                        <button id="rr_save_login" class="btn btn-light-custom w-100 mt-2">
+                            <i class="bi bi-cloud-arrow-down me-1"></i>转存到我的网盘
+                        </button>
+                    </div>
                 </div>
             </div>
             
@@ -340,11 +347,43 @@
     </div>
 </div>
 
+<script src="https://cdn.staticfile.org/bootstrap/5.2.3/js/bootstrap.bundle.min.js"></script>
 <script src="/js/jquery.min.js"></script>
 <script>
     // 全局变量存储当前文件信息
     let currentFileInfo = null;
     let isUserLoggedIn = false;
+    
+    // Toast / 通知助手（替代 alert）
+    function _showToast(msg, variant) {
+        // 检查是否存在toast元素，如果不存在则创建
+        if ($('#appToast').length === 0) {
+            $('body').append(`
+                <div class="position-fixed bottom-0 end-0 p-3" style="z-index: 1100;">
+                    <div id="appToast" class="toast align-items-center text-white bg-danger border-0" role="alert" aria-live="assertive" aria-atomic="true">
+                        <div class="d-flex">
+                            <div class="toast-body" id="appToastBody"></div>
+                            <button type="button" class="btn-close btn-close-white me-2 m-auto" data-bs-dismiss="toast" aria-label="Close"></button>
+                        </div>
+                    </div>
+                </div>
+            `);
+        }
+        
+        const $toast = $('#appToast');
+        const $body = $('#appToastBody');
+        $body.text(msg);
+        $toast.removeClass('bg-danger bg-success bg-info');
+        if (variant === 'success') $toast.addClass('bg-success');
+        else if (variant === 'info') $toast.addClass('bg-info');
+        else $toast.addClass('bg-danger');
+        const bsToast = new bootstrap.Toast(document.getElementById('appToast'), { delay: 4000 });
+        bsToast.show();
+    }
+    
+    function showError(msg) { _showToast(msg, 'error'); }
+    function showSuccess(msg) { _showToast(msg, 'success'); }
+    function showInfo(msg) { _showToast(msg, 'info'); }
     
     // 如果访问以 /share/{id} 形式打开，本页会尝试从 URL 中读取 shareId
     $(function () {
@@ -421,25 +460,26 @@
                         
                         // 隐藏转存按钮(默认)
                         $('#userButtons').hide();
+                        $('#loginButtons').hide();
                         
                         // 在显示结果前,重新检查登录状态
                         checkLoginStatus().then(function() {
                             // 根据登录状态显示相应按钮
                             if (isUserLoggedIn) {
                                 $('#userButtons').show();
+                            } else {
+                                $('#loginButtons').show();
                             }
                         });
                         
                         // 重置按钮状态(不再需要,已隐藏)
                         // 绑定操作按钮
                         $('#rr_preview').off('click').on('click', function () {
-                            if (!rec.fileId) return alert('无效的 fileId');
-                            let url = '/api/file/download/' + rec.fileId + '?token=' + encodeURIComponent(rec.token);
-                            window.open(url, '_blank');
+                            previewFile(rec.fileId, rec.filename, rec.token);
                         });
 
                         $('#rr_download').off('click').on('click', function () {
-                            if (!rec.fileId) return alert('无效的 fileId');
+                            if (!rec.fileId) return showError('无效的 fileId');
                             let url = '/api/file/download/' + rec.fileId + '?token=' + encodeURIComponent(rec.token);
                             fetch(url).then(function (res) {
                                 if (!res.ok) throw new Error('服务器返回 ' + res.status);
@@ -454,7 +494,7 @@
                             }).then(function (obj) {
                                 const blobUrl = URL.createObjectURL(obj.blob);
                                 const a = document.createElement('a'); a.href = blobUrl; a.download = obj.filename; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(blobUrl); }, 1000);
-                            }).catch(function (err) { alert('下载失败：' + err.message); });
+                            }).catch(function (err) { showError('下载失败：' + err.message); });
                         });
 
                     },
@@ -511,7 +551,7 @@
     // 转存按钮事件
     $(document).on('click', '#rr_save', function() {
         if (!currentFileInfo || !currentFileInfo.fileId) {
-            alert('文件信息不完整');
+            showError('文件信息不完整');
             return;
         }
         
@@ -586,6 +626,12 @@
                 $btn.prop('disabled', false).html('<i class="bi bi-cloud-arrow-down me-1"></i>转存到我的网盘');
             }
         });
+    });
+    
+    // 未登录用户转存按钮事件（跳转到登录页面）
+    $(document).on('click', '#rr_save_login', function() {
+        // 跳转到登录页面
+        window.location.href = '/login';
     });
         
     // 获取文件扩展名
@@ -677,6 +723,120 @@
         $('#btnDownload').data('token', token).prop('disabled', false);
         $('#msgArea').append('<div class="mt-2 small text-muted">现在可以使用“下载”或“在线浏览”。如果下载被阻止，可能需要使用提取码后再尝试或登录。</div>');
     }
+    
+    // 判断文件类型并预览
+    function previewFile(fileId, filename, token) {
+        if (!fileId) return showError('无效的文件ID');
+        
+        const ext = (filename.split('.').pop() || '').toLowerCase();
+        const isImage = ['jpg', 'jpeg', 'png'].includes(ext);
+        const isVideo = ext === 'mp4';
+        
+        const fileUrl = '/api/file/download/' + fileId + '?token=' + encodeURIComponent(token);
+        
+        if (isImage) {
+            // 图片预览
+            $('#imagePreviewTitle').text(filename);
+            $('#previewImage').attr('src', fileUrl);
+            const imageModal = new bootstrap.Modal(document.getElementById('imagePreviewModal'));
+            imageModal.show();
+        } else if (isVideo) {
+            // 视频预览
+            $('#videoPreviewTitle').text(filename);
+            const videoElement = document.getElementById('previewVideo');
+            
+            // 先移除所有旧的事件监听
+            $('#videoPreviewModal').off('shown.bs.modal hidden.bs.modal');
+            
+            // 重置视频元素
+            videoElement.pause();
+            videoElement.currentTime = 0;
+            videoElement.src = '';
+            
+            // 设置新的视频源
+            videoElement.src = fileUrl;
+            
+            // 等待视频元数据加载完成
+            videoElement.addEventListener('loadedmetadata', function onLoaded() {
+                console.log('视频元数据加载完成，时长：', videoElement.duration);
+                videoElement.removeEventListener('loadedmetadata', onLoaded);
+            });
+            
+            // 处理加载错误（但忽略关闭时的错误）
+            let isClosing = false;
+            videoElement.addEventListener('error', function onError(e) {
+                if (!isClosing) {
+                    console.error('视频加载失败：', e);
+                    showError('视频加载失败，请检查文件格式');
+                }
+                videoElement.removeEventListener('error', onError);
+            });
+            
+            // 强制加载视频
+            videoElement.load();
+            
+            // 显示弹窗
+            const videoModal = new bootstrap.Modal(document.getElementById('videoPreviewModal'));
+            videoModal.show();
+            
+            // 弹窗完全显示后尝试播放
+            $('#videoPreviewModal').on('shown.bs.modal', function() {
+                // 等待一小段时间确保视频已加载
+                setTimeout(function() {
+                    videoElement.play().then(function() {
+                        console.log('视频开始播放');
+                    }).catch(function(err) {
+                        console.log('自动播放被阻止，用户需手动播放', err);
+                    });
+                }, 100);
+            });
+            
+            // 弹窗关闭时清理资源
+            $('#videoPreviewModal').on('hidden.bs.modal', function() {
+                isClosing = true; // 标记正在关闭，忽略 error 事件
+                videoElement.pause();
+                videoElement.currentTime = 0;
+                videoElement.src = ''; // 这里会触发 error，但我们忽略它
+                videoElement.load();
+            });
+        } else {
+            // 其他类型暂不支持预览
+            showInfo('该文件格式暂不支持在线预览，请下载后查看');
+        }
+    }
 </script>
+
+<!-- 图片预览弹窗 -->
+<div class="modal fade" id="imagePreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content" style="background: #000; border: none;">
+            <div class="modal-header" style="border: none; background: rgba(0,0,0,0.8); position: absolute; top: 0; left: 0; right: 0; z-index: 1;">
+                <h5 class="modal-title text-white" id="imagePreviewTitle">图片预览</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body text-center" style="padding: 60px 20px 20px;">
+                <img id="previewImage" src="" alt="预览图片" style="max-width: 100%; max-height: 70vh; object-fit: contain;">
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 视频预览弹窗 -->
+<div class="modal fade" id="videoPreviewModal" tabindex="-1" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered modal-xl">
+        <div class="modal-content" style="background: #000; border: none;">
+            <div class="modal-header" style="border: none; background: rgba(0,0,0,0.8);">
+                <h5 class="modal-title text-white" id="videoPreviewTitle">视频预览</h5>
+                <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="padding: 20px;">
+                <video id="previewVideo" controls controlsList="nodownload" style="width: 100%; max-height: 70vh; background: #000;">
+                    您的浏览器不支持视频播放。
+                </video>
+            </div>
+        </div>
+    </div>
+</div>
+
 </body>
 </html>

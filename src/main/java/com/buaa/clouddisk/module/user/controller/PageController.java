@@ -1,7 +1,10 @@
 package com.buaa.clouddisk.module.user.controller;
 
+import com.buaa.clouddisk.module.user.entity.User;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
+
+import javax.servlet.http.HttpSession;
 
 @Controller // 注意：这里是 Controller，不是 RestController
 public class PageController {
@@ -19,10 +22,17 @@ public class PageController {
         return "register"; // 对应 resources/templates/register.html
     }
 
-    // 跳转首页 (需要登录才能看)
+    // 根据登录状态跳转到相应页面
     @GetMapping({"/", "/index"})
-    public String indexPage() {
-        return "index"; // 对应 resources/templates/index.html
+    public String indexPage(HttpSession session) {
+        Object userObj = session.getAttribute("user");
+        if (userObj != null && userObj instanceof com.buaa.clouddisk.module.user.entity.User) {
+            // 已登录，跳转到我的文件页面
+            return "index"; // 对应 resources/templates/index.html
+        } else {
+            // 未登录，跳转到登录页面
+            return "login"; // 对应 resources/templates/login.html
+        }
     }
 
     // 跳转个人中心页

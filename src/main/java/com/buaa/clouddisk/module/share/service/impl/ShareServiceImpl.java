@@ -162,4 +162,41 @@ public class ShareServiceImpl extends ServiceImpl<ShareMapper, Share> implements
         share.setStatus(1);
         this.updateById(share);
     }
+
+    @Override
+    public ShareInfoVO getShareInfoByCode(String shareCode) {
+        // 1. 根据分享码查询分享记录
+        LambdaQueryWrapper<Share> qw = new LambdaQueryWrapper<>();
+        qw.eq(Share::getCode, shareCode);
+        Share share = this.getOne(qw);
+        
+        if (share == null || share.getStatus() == 1) {
+            throw new RuntimeException("分享链接不存在或已失效");
+        }
+        
+        // 2. 检查是否过期
+        boolean isExpired = false;
+        if (share.getExpireTime() != null && LocalDateTime.now().isAfter(share.getExpireTime())) {
+            isExpired = true;
+        }
+        
+        // 3. 获取文件详情
+        SysFile file = fileMapper.selectById(share.getFileId());
+        User user = userMapper.selectById(share.getUserId());
+        
+        // 4. 组装VO
+        ShareInfoVO vo = new ShareInfoVO();
+        vo.setShareId(share.getShareId());
+        vo.setFileId(share.getFileId());
+        vo.setFilename(file != null ? file.getFilename() : "未知文件");
+        vo.setFileSize(file != null ? file.getFileSize() : 0L);
+        vo.setShareUser(user != null ? user.getNickname() : "神秘用户");
+        vo.setExpired(isExpired);
+        
+        // 更新浏览次数
+        share.setVisitCount(share.getVisitCount() + 1);
+        this.updateById(share);
+        
+        return vo;
+    }
 }

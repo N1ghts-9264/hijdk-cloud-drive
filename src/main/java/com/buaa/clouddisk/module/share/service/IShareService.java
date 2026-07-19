@@ -13,6 +13,9 @@ public interface IShareService extends IService<Share> {
     // 获取分享基础信息（无需提取码，用于展示文件名等）
     ShareInfoVO getShareInfo(Long shareId);
 
+    // 根据分享码获取分享基础信息
+    ShareInfoVO getShareInfoByCode(String shareCode);
+
     // 校验提取码
     String checkShareCode(ShareCheckDTO checkDTO);
 

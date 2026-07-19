@@ -349,6 +349,9 @@
                             <button class="btn btn-outline-success btn-sm px-3 d-none" id="btnBatchDownloadFiles">
                                 <i class="bi bi-download me-1"></i> 批量下载
                             </button>
+                            <button class="btn btn-outline-danger btn-sm px-3 d-none" id="btnBatchDeleteFiles">
+                                <i class="bi bi-trash me-1"></i> 批量删除
+                            </button>
                         </div>
                     </div>
                 </div>
@@ -674,12 +677,14 @@
         const checked = $(this).prop('checked');
         $('.file-checkbox').prop('checked', checked);
         updateBatchDownloadBtn();
+        updateBatchDeleteBtn();
     });
 
     // 监听单个复选框变化
     $(document).on('change', '.file-checkbox', function() {
         updateSelectAllFiles();
         updateBatchDownloadBtn();
+        updateBatchDeleteBtn();
     });
 
     // 更新全选复选框状态
@@ -696,6 +701,16 @@
             $('#btnBatchDownloadFiles').removeClass('d-none').text('批量下载 (' + checkedCount + ')');
         } else {
             $('#btnBatchDownloadFiles').addClass('d-none');
+        }
+    }
+    
+    // 更新批量删除按钮显示状态
+    function updateBatchDeleteBtn() {
+        const checkedCount = $('.file-checkbox:checked').length;
+        if (checkedCount > 0) {
+            $('#btnBatchDeleteFiles').removeClass('d-none').text('批量删除 (' + checkedCount + ')');
+        } else {
+            $('#btnBatchDeleteFiles').addClass('d-none');
         }
     }
 
@@ -718,8 +733,49 @@
         $('.file-checkbox').prop('checked', false);
         updateSelectAllFiles();
         updateBatchDownloadBtn();
+        updateBatchDeleteBtn();
     });
 
+    // 批量删除按钮点击
+    $(document).on('click', '#btnBatchDeleteFiles', function() {
+        const fileIds = [];
+        $('.file-checkbox:checked').each(function() {
+            fileIds.push(Number($(this).attr('data-id')));
+        });
+        
+        if (fileIds.length === 0) {
+            return showError('请选择要删除的文件');
+        }
+        
+        if (!confirm('确认要删除选中的 ' + fileIds.length + ' 个文件/文件夹吗？此操作将移入回收站。')) return;
+        
+        $.ajax({
+            url: '/api/file/delete',
+            type: 'POST',
+            contentType: 'application/json',
+            data: JSON.stringify({ fileIds: fileIds }),
+            success: function(res) {
+                if (res && res.code === 200) {
+                    showSuccess('已移入回收站！');
+                    loadFileList();
+                    loadUserInfo(); // 删除后刷新空间
+                    
+                    // 取消所有选中
+                    $('.file-checkbox').prop('checked', false);
+                    updateSelectAllFiles();
+                    updateBatchDownloadBtn();
+                    updateBatchDeleteBtn();
+                } else {
+                    showError('删除失败：' + (res && res.msg ? res.msg : '未知错误'));
+                }
+            },
+            error: function(xhr) {
+                const msg = (xhr.responseJSON && xhr.responseJSON.msg) || xhr.statusText || '网络错误';
+                showError('删除失败：' + msg);
+            }
+        });
+    });
+    
     // 文件预览（仅图片和视频）
     $(document).on('click', '.btn-preview', function(e) {
         e.stopPropagation();
@@ -1061,14 +1117,30 @@
         loadFileList();
     });
 
-    // 新建文件夹弹窗
+    // 打开新建文件夹模态框
     $(document).on('click', '#btnCreateFolder', function () {
-        const folderName = prompt('请输入文件夹名称：');
+        // 清空输入框
+        $('#folderNameInput').val('');
+        
+        // 显示模态框
+        const modal = new bootstrap.Modal(document.getElementById('createFolderModal'));
+        modal.show();
+    });
+    
+    // 确认创建文件夹
+    $(document).on('click', '#createFolderConfirmBtn', function () {
+        const folderName = $('#folderNameInput').val();
+        
         if (!folderName || !folderName.trim()) {
+            showError('请输入文件夹名称');
             return;
         }
         
         const parentId = window.currentParentId != null ? window.currentParentId : 0;
+        const $btn = $('#createFolderConfirmBtn');
+        
+        // 禁用按钮并显示加载状态
+        $btn.prop('disabled', true).html('<span class="spinner-border spinner-border-sm me-2"></span>创建中...');
         
         $.ajax({
             url: '/api/file/folder',
@@ -1081,6 +1153,12 @@
                 if (res && res.code === 200) {
                     showSuccess('文件夹创建成功');
                     loadFileList();
+                    
+                    // 关闭模态框
+                    const modal = bootstrap.Modal.getInstance(document.getElementById('createFolderModal'));
+                    if (modal) {
+                        modal.hide();
+                    }
                 } else {
                     showError('创建失败：' + (res && res.msg ? res.msg : '未知错误'));
                 }
@@ -1088,6 +1166,10 @@
             error: function(xhr) {
                 const msg = (xhr.responseJSON && xhr.responseJSON.msg) || xhr.statusText || '网络错误';
                 showError('创建失败：' + msg);
+            },
+            complete: function() {
+                // 恢复按钮状态
+                $btn.prop('disabled', false).html('<i class="bi bi-check me-1"></i>创建');
             }
         });
     });
@@ -1725,6 +1807,33 @@
     </div>
 </div>
 
+<!-- 新建文件夹模态框 -->
+<div class="modal fade" id="createFolderModal" tabindex="-1" aria-labelledby="createFolderModalLabel" aria-hidden="true">
+    <div class="modal-dialog modal-dialog-centered">
+        <div class="modal-content" style="border-radius: 15px; overflow: hidden; border: none; box-shadow: 0 8px 32px rgba(0,0,0,0.12);">
+            <div class="modal-header" style="background: #fff; border-bottom: 2px solid #f0f2f5; padding: 20px 25px;">
+                <h5 class="modal-title" id="createFolderModalLabel" style="font-weight: 600; color: #1a1f2c;">
+                    <i class="bi bi-folder-plus me-2" style="color: #0d6efd;"></i>新建文件夹
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body" style="padding: 25px;">
+                <div class="mb-3">
+                    <label for="folderNameInput" class="form-label">文件夹名称</label>
+                    <input type="text" class="form-control" id="folderNameInput" placeholder="请输入文件夹名称">
+                    <div class="form-text text-muted small">支持中文、英文、数字和常见符号</div>
+                </div>
+            </div>
+            <div class="modal-footer" style="border-top: 1px solid #e5e7eb; padding: 15px 25px; background: #fafbfc;">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">取消</button>
+                <button type="button" class="btn btn-primary" id="createFolderConfirmBtn">
+                    <i class="bi bi-check me-1"></i>创建
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- 上传文件模态框(Stage 2:整合上传到 index 单页) -->
 <div class="modal fade" id="uploadModal" tabindex="-1" aria-labelledby="uploadModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-centered">
@@ -2022,8 +2131,8 @@
     $(document).on('click', '.btn-show-code', function() {
         const code = $(this).attr('data-code');
         if (code) {
-            // 使用 Bootstrap 的 toast 或 alert 显示
-            alert('提取码：' + code + '\n\n点击确定后可复制');
+            // 使用 Bootstrap 的 toast 显示
+            showInfo('提取码：' + code);
             
             // 自动复制到剪贴板
             if (navigator.clipboard) {

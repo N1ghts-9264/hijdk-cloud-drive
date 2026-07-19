@@ -352,7 +352,7 @@
                         btnText.text('登录成功');
                         btnLoading.addClass('d-none');
                         showMessage('success', '登录成功，正在跳转...');
-                        setTimeout(function() { location.href = '/index'; }, 500);
+                        setTimeout(function() { location.href = '/'; }, 500);
                     } else {
                         showMessage('danger', res.msg || '登录失败');
                         resetBtn();

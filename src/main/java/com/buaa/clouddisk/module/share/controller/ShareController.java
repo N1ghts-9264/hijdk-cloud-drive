@@ -43,6 +43,12 @@ public class ShareController {
         return Result.success(shareService.getShareInfo(shareId));
     }
 
+    @GetMapping("/info/code/{shareCode}")
+    public Result<ShareInfoVO> getShareInfoByCode(@PathVariable String shareCode) {
+        // 此接口在 Interceptor 白名单中，无需登录
+        return Result.success(shareService.getShareInfoByCode(shareCode));
+    }
+
     @GetMapping("/my")
     public Result<java.util.List<ShareInfoVO>> myShares() {
         // 返回当前登录用户的所有分享
