@@ -19,7 +19,7 @@ public class WebConfig implements WebMvcConfigurer {
                         "/api/user/check-username",
                         "/api/share/info/**",
                         "/api/share/check",
-                        "/error",
+                        "/error", "/profile", "/index",
                         "/", "/index.html",
 
                         // === 核心修复点 START ===

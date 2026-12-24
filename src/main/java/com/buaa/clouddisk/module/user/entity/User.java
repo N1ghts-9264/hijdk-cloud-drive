@@ -16,6 +16,8 @@ public class User {
     private String username;
 
     // 序列化时忽略密码，防止返回给前端
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @lombok.ToString.Exclude
     private String password;
 
     private String nickname;

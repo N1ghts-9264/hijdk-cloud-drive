@@ -3,7 +3,7 @@ package com.buaa.clouddisk.module.user.service.impl;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import com.buaa.clouddisk.common.result.Result;
-import com.buaa.clouddisk.common.util.Md5Util;
+import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import com.buaa.clouddisk.module.user.dto.UserLoginDTO;
 import com.buaa.clouddisk.module.user.dto.UserRegisterDTO;
 import com.buaa.clouddisk.module.user.entity.User;
@@ -19,6 +19,13 @@ import java.time.LocalDateTime;
 @Slf4j
 @Service
 public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IUserService {
+    private static final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder(11);
+
+    private String hash(String value) {
+        if (value == null || value.length() < 8 || value.getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 72)
+            throw new IllegalArgumentException("密码至少 8 个字符，最长 72 字节");
+        return encoder.encode(value);
+    }
 
     @Override
     public void register(UserRegisterDTO registerDTO) {
@@ -36,9 +43,13 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
 
         // 3. 构建用户对象
         User user = new User();
+        if (!registerDTO.getUsername().matches("[a-zA-Z0-9_-]{3,32}"))
+            throw new IllegalArgumentException("用户名需要 3 至 32 位字母、数字、下划线或短横线");
+        if (registerDTO.getNickname()!=null && registerDTO.getNickname().length()>20)
+            throw new IllegalArgumentException("昵称最多 20 个字符");
         user.setUsername(registerDTO.getUsername());
         // 密码加密存储
-        user.setPassword(Md5Util.encrypt(registerDTO.getPassword()));
+        user.setPassword(hash(registerDTO.getPassword()));
         // 昵称：如果用户填写了昵称就用用户的，否则走默认规则
         if (StringUtils.hasText(registerDTO.getNickname())) {
             user.setNickname(registerDTO.getNickname().trim());
@@ -87,8 +98,8 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         }
 
         // 3. 校验密码 (将用户输入的密码加密后与数据库比对)
-        String inputMd5 = Md5Util.encrypt(loginDTO.getPassword());
-        if (!inputMd5.equals(user.getPassword())) {
+
+        if (!encoder.matches(loginDTO.getPassword(), user.getPassword())) {
             throw new RuntimeException("密码错误");
         }
 
@@ -126,8 +137,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             throw new RuntimeException("用户不存在");
         }
 
-        user.setNickname(nickname);
-        updateById(user);
+        lambdaUpdate().eq(User::getUserId, user.getUserId()).set(User::getNickname, nickname).update();
 
         // 同步更新 Session 中的用户信息，保证首页显示最新昵称
         sessionUser.setNickname(nickname);
@@ -141,9 +151,7 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
         if (!StringUtils.hasText(oldPassword) || !StringUtils.hasText(newPassword)) {
             throw new RuntimeException("原密码和新密码不能为空");
         }
-        if (newPassword.length() < 6 || newPassword.length() > 32) {
-            throw new RuntimeException("新密码长度需在6-32位之间");
-        }
+
 
         Object userObj = session.getAttribute("user");
         if (userObj == null || !(userObj instanceof User)) {
@@ -156,18 +164,17 @@ public class UserServiceImpl extends ServiceImpl<UserMapper, User> implements IU
             throw new RuntimeException("用户不存在");
         }
 
-        String oldMd5 = Md5Util.encrypt(oldPassword);
-        if (!oldMd5.equals(user.getPassword())) {
+
+        if (!encoder.matches(oldPassword,user.getPassword())) {
             throw new RuntimeException("原密码不正确");
         }
 
-        String newMd5 = Md5Util.encrypt(newPassword);
-        if (newMd5.equals(user.getPassword())) {
+
+        if (encoder.matches(newPassword,user.getPassword())) {
             throw new RuntimeException("新密码不能与原密码相同");
         }
 
-        user.setPassword(newMd5);
-        updateById(user);
+        lambdaUpdate().eq(User::getUserId, user.getUserId()).set(User::getPassword, hash(newPassword)).update();
 
         // 出于安全考虑，修改密码后强制用户重新登录
         session.invalidate();

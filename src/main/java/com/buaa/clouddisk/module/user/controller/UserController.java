@@ -38,7 +38,7 @@ public class UserController {
             userService.register(registerDTO);
             return Result.success("注册成功，请登录");
         } catch (RuntimeException e) {
-            return Result.error(e.getMessage());
+            return Result.error(e instanceof org.springframework.dao.DataAccessException ? "请检查输入或稍后再试" : e.getMessage());
         }
     }
 
@@ -46,9 +46,10 @@ public class UserController {
      * 用户登录
      */
     @PostMapping("/login")
-    public Result<User> login(@RequestBody UserLoginDTO loginDTO, HttpSession session) {
+    public Result<User> login(@RequestBody UserLoginDTO loginDTO, HttpSession session, javax.servlet.http.HttpServletRequest request) {
         try {
             User user = userService.login(loginDTO, session);
+            request.changeSessionId();
             return Result.success(user);
         } catch (RuntimeException e) {
             return Result.error(401, e.getMessage());
@@ -65,7 +66,7 @@ public class UserController {
         if (user == null) {
             return Result.error(401, "未登录或会话已过期");
         }
-        // 刷新一下最新的空间使用情况（可选，这里直接返回 Session 中的缓存数据）
+        user = userService.getById(user.getUserId());
         return Result.success(user);
     }
 
@@ -87,7 +88,7 @@ public class UserController {
             userService.updateNickname(nickname, session);
             return Result.success("昵称修改成功");
         } catch (RuntimeException e) {
-            return Result.error(e.getMessage());
+            return Result.error(e instanceof org.springframework.dao.DataAccessException ? "请检查输入或稍后再试" : e.getMessage());
         }
     }
 
@@ -102,7 +103,7 @@ public class UserController {
             userService.changePassword(oldPassword, newPassword, session);
             return Result.success("密码修改成功，请重新登录");
         } catch (RuntimeException e) {
-            return Result.error(e.getMessage());
+            return Result.error(e instanceof org.springframework.dao.DataAccessException ? "请检查输入或稍后再试" : e.getMessage());
         }
     }
 
@@ -129,7 +130,7 @@ public class UserController {
 
         // 2. 存入 Session，用于后续登录校验 (Key = "CAPTCHA_CODE")
         session.setAttribute("CAPTCHA_CODE", text);
-        log.info("生成验证码: {}", text);
+
 
         // 3. 生成图片
         BufferedImage image = defaultKaptcha.createImage(text);
